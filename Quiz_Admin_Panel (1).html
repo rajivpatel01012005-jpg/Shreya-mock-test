@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quiz Admin</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--tx:#151a22;--mu:#5c6676;--bd:#dde1e8;--ac:#2d49d6;--ac2:#e7ebff;--rd:#c0262d;--gr:#17754c}
+:root[data-theme="dark"]{--bg:#0e1117;--card:#171b24;--tx:#e8ebf1;--mu:#97a0b1;--bd:#272f3f;--ac:#8499ff;--ac2:#212a4c;--rd:#ff7b81;--gr:#4cc48a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,-apple-system,"Segoe UI","Noto Sans Devanagari",sans-serif}
+main{max-width:760px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:0}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin-bottom:10px}
+input,select,button{font:inherit;color:inherit}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg)}
+button{border:1px solid var(--bd);background:var(--card);border-radius:8px;padding:8px 12px;cursor:pointer}
+button.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+:root[data-theme="dark"] button.pri{color:#0e1117}
+button.dng{color:var(--rd);border-color:var(--rd)}
+button.sm{padding:4px 9px;font-size:13px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}.row>button{flex:none}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{flex:1}.tabs button.on{background:var(--ac2);border-color:var(--ac);color:var(--ac);font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.stat{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px}
+.stat b{display:block;font-size:22px}.stat span,.mu{color:var(--mu);font-size:13px}
+.bars div.b{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px}
+.bars i{display:block;height:14px;background:var(--ac);border-radius:3px;min-width:2px}
+.bars em{font-style:normal;min-width:62px;color:var(--mu)}
+.item{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--bd)}
+.item:first-child{border-top:0}
+.rk{min-width:30px;text-align:center;font-weight:700;color:var(--mu)}
+.grow{flex:1;min-width:0}.grow b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.err{color:var(--rd);margin:8px 0;white-space:pre-wrap}
+.hide{display:none}
+.tabs button{padding:8px 2px;font-size:13px}.item{flex-wrap:wrap}details{margin-top:4px}summary{cursor:pointer;color:var(--mu);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+
+<div id="login" class="card hide">
+  <div class="bar"><h1>Quiz Admin Login</h1><button class="sm themeBtn">🌓</button></div>
+  <p class="mu">Firebase mein banaya hua admin email aur password daalo.</p>
+  <p><input id="em" type="email" placeholder="Email" autocomplete="username"></p>
+  <p><input id="pw" type="password" placeholder="Password" autocomplete="current-password"></p>
+  <button class="pri" id="loginBtn" style="width:100%">Login</button>
+  <div class="err" id="loginErr"></div>
+</div>
+
+<div id="app" class="hide">
+  <div class="bar"><h1>Quiz Admin</h1><div class="row" style="flex:none"><button class="sm themeBtn">🌓</button><button class="sm" id="logoutBtn">Logout</button></div></div>
+
+  <div class="card">
+    <div class="row"><select id="slugSel"></select><button class="sm dng" id="slugDel" title="List se hatao">✕</button></div>
+    <div class="row" style="margin-top:8px"><input id="slugNew" placeholder="Naya quiz slug (jaise modern_history)"><button class="sm" id="slugAdd">Jodo</button></div>
+  </div>
+
+  <div class="tabs">
+    <button data-tab="an" class="on">Analytics</button>
+    <button data-tab="res">Results</button>
+    <button data-tab="rep">Reports</button>
+    <button data-tab="stu">Students</button>
+    <button data-tab="msg">Msgs</button>
+  </div>
+  <div class="err" id="loadErr"></div>
+  <div id="view"></div>
+</div>
+
+<div id="cfgWarn" class="card hide">
+  <b>Firebase config baaki hai.</b>
+  <p class="mu">File ke upar <code>FB_CONFIG</code> mein apne naye Firebase project ka config paste karo.</p>
+</div>
+
+</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,createUserWithEmailAndPassword} from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+import {getFirestore,collection,query,orderBy,limit,getDocs,deleteDoc,doc,writeBatch,setDoc,updateDoc,where} from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+
+// ====== YAHAN APNA NAYA FIREBASE CONFIG PASTE KARO ======
+const FB_CONFIG = {
+  apiKey: "AIzaSyDiAtAH1uCPB9seUbrMvArdJ4t-UvypZDQ",
+  authDomain: "shreya-quiz.firebaseapp.com",
+  projectId: "shreya-quiz",
+  storageBucket: "shreya-quiz.firebasestorage.app",
+  messagingSenderId: "1016262074009",
+  appId: "1:1016262074009:web:60b500ae0c2275a4f5e208"
+};
+// =========================================================
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = v => { const n = Number(v); return isFinite(n) ? n : 0; };
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+const setTheme = t => { document.documentElement.dataset.theme = t; store.set("adm_theme", t); };
+setTheme(store.get("adm_theme", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+document.querySelectorAll(".themeBtn").forEach(b => b.onclick = () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+
+if (FB_CONFIG.apiKey === "PASTE_HERE") { $("cfgWarn").classList.remove("hide"); throw new Error("Firebase config missing"); }
+
+const app = initializeApp(FB_CONFIG), auth = getAuth(app), db = getFirestore(app);
+const auth2 = getAuth(initializeApp(FB_CONFIG, "creator"));   // students banane ke liye alag instance, taaki admin logout na ho
+const DOM = "@quiz.local";
+let slugs = store.get("adm_slugs", []), slug = store.get("adm_slug", ""), tab = "an", resView = "lb";
+let R = [], P = [], S = [], M = [], creds = [], q = "", SR = {id: "", days: 7, rows: []};
+
+// ---------- login ----------
+onAuthStateChanged(auth, u => {
+  if (u && (u.email || "").endsWith(DOM)) { signOut(auth); $("loginErr").textContent = "Ye student ID hai, admin login nahi."; return; }
+  $("login").classList.toggle("hide", !!u);
+  $("app").classList.toggle("hide", !u);
+  if (u) { drawSlugs(); load(); loadStudents(); loadMessages(); }
+});
+$("loginBtn").onclick = async () => {
+  $("loginErr").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("em").value.trim(), $("pw").value); }
+  catch (e) { $("loginErr").textContent = "Login nahi hua (email/password check karo)\n" + e.code; }
+};
+$("pw").onkeydown = e => { if (e.key === "Enter") $("loginBtn").click(); };
+$("logoutBtn").onclick = () => signOut(auth);
+
+// ---------- quiz list ----------
+function drawSlugs() {
+  $("slugSel").innerHTML = slugs.length
+    ? slugs.map(s => `<option value="${esc(s)}"${s === slug ? " selected" : ""}>${esc(s)}</option>`).join("")
+    : `<option value="">— pehle quiz slug jodo —</option>`;
+}
+$("slugAdd").onclick = () => {
+  const s = $("slugNew").value.trim().toLowerCase();
+  if (!/^[a-z0-9_]+$/.test(s)) { alert("Slug mein sirf a-z, 0-9 aur _ chalega"); return; }
+  if (!slugs.includes(s)) slugs.push(s);
+  slug = s; $("slugNew").value = "";
+  store.set("adm_slugs", slugs); store.set("adm_slug", slug); drawSlugs(); load();
+};
+$("slugSel").onchange = e => { slug = e.target.value; store.set("adm_slug", slug); load(); };
+$("slugDel").onclick = () => {
+  if (!slug || !confirm(slug + " ko list se hataun? (data delete nahi hoga)")) return;
+  slugs = slugs.filter(s => s !== slug); slug = slugs[0] || "";
+  store.set("adm_slugs", slugs); store.set("adm_slug", slug); drawSlugs(); load();
+};
+document.querySelector(".tabs").onclick = e => {
+  const t = e.target.dataset.tab; if (!t) return;
+  tab = t; document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t)); draw();
+};
+
+// ---------- data ----------
+async function load() {
+  $("loadErr").textContent = ""; R = []; P = [];
+  if (!slug) { draw(); return; }
+  $("view").innerHTML = `<p class="mu">Load ho raha hai…</p>`;
+  try {
+    const [a, b] = await Promise.all([
+      getDocs(query(collection(db, slug + "_mock"), orderBy("timestamp", "desc"), limit(500))),
+      getDocs(query(collection(db, slug + "_reports"), orderBy("time", "desc"), limit(500)))
+    ]);
+    a.forEach(d => R.push({id: d.id, ...d.data()}));
+    b.forEach(d => P.push({id: d.id, ...d.data()}));
+  } catch (e) {
+    $("loadErr").textContent = "Data nahi aaya: " + e.code + (e.code === "permission-denied" ? "\nFirestore Rules mein admin email ko read/delete ki permission do." : "");
+  }
+  draw();
+}
+const pctOf = r => { const t = num(r.totalQuestions); return t ? Math.max(0, num(r.correct)) / t * 100 : 0; };
+const fmtT = ms => { const s = Math.round(num(ms) / 1000); return Math.floor(s / 60) + "m " + (s % 60) + "s"; };
+const fmtD = ts => ts ? new Date(ts).toLocaleString("en-IN", {day: "2-digit", month: "short", hour: "numeric", minute: "2-digit", hour12: true}) : "—";
+const bars = rows => { const m = Math.max(1, ...rows.map(r => r[1]));
+  return `<div class="bars">` + rows.map(r => `<div class="b"><em>${esc(r[0])}</em><i style="width:${r[1] / m * 60}%"></i><span>${r[1]}</span></div>`).join("") + `</div>`; };
+
+// ---------- views ----------
+function draw() {
+  if (!slug && !["stu", "msg", "sr"].includes(tab)) { $("view").innerHTML = `<div class="card mu">Upar quiz slug jodo (wahi slug jo quiz ke Firebase naam mein hai).</div>`; return; }
+  $("view").innerHTML = tab === "an" ? vAnalytics() : tab === "res" ? vResults() : tab === "stu" ? vStudents() : tab === "sr" ? vSR() : tab === "msg" ? vMsgs() : vReports();
+}
+
+function vAnalytics() {
+  const n = R.length;
+  if (!n) return `<div class="card mu">Abhi koi result nahi hai.</div>`;
+  const avg = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const pcts = R.map(pctOf);
+  const uniq = new Set(R.map(r => String(r.name || "").trim().toLowerCase())).size;
+  const bk = [0, 0, 0, 0, 0]; pcts.forEach(p => bk[Math.min(4, Math.floor(p / 20))]++);
+  const days = []; for (let i = 6; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5); days.push([d.toLocaleDateString("en-IN", {day: "2-digit", month: "short"}), 0, d.toDateString()]); }
+  R.forEach(r => { const k = new Date(num(r.timestamp)).toDateString(); const x = days.find(d => d[2] === k); if (x) x[1]++; });
+  return `<div class="stats">
+    <div class="stat"><b>${n}</b><span>Total attempts${n >= 500 ? " (latest 500)" : ""}</span></div>
+    <div class="stat"><b>${uniq}</b><span>Alag students</span></div>
+    <div class="stat"><b>${avg(pcts).toFixed(1)}%</b><span>Average score</span></div>
+    <div class="stat"><b>${Math.max(...pcts).toFixed(1)}%</b><span>Sabse zyada</span></div>
+    <div class="stat"><b>${fmtT(avg(R.map(r => num(r.elapsedMs))))}</b><span>Average time</span></div>
+    <div class="stat"><b>${P.length}</b><span>Question reports</span></div>
+  </div>
+  <div class="card" style="margin-top:10px"><b>Score ka failaav</b>${bars(["0–20%","20–40%","40–60%","60–80%","80–100%"].map((l, i) => [l, bk[i]]))}</div>
+  <div class="card"><b>Pichhle 7 din ke attempts</b>${bars(days.map(d => [d[0], d[1]]))}</div>${topWrong()}`;
+}
+
+function vResults() {
+  let rows = R.slice();
+  if (resView === "lb") rows.sort((a, b) => (num(b.correct) - num(a.correct)) || ((a.elapsedMs || 9e12) - (b.elapsedMs || 9e12)));
+  const f = q.trim().toLowerCase();
+  if (f) rows = rows.filter(r => String(r.name || "").toLowerCase().includes(f));
+  return `<div class="card">
+    <div class="row"><button class="sm ${resView === "lb" ? "pri" : ""}" data-act="vlb">Leaderboard</button><button class="sm ${resView === "new" ? "pri" : ""}" data-act="vnew">Latest</button>
+    <button class="sm" data-act="csv">CSV</button><button class="sm dng" data-act="clear">Sab delete</button></div>
+    <p><input id="srch" placeholder="Naam se dhundo" value="${esc(q)}"></p>
+    ${rows.length ? rows.map((r, i) => `<div class="item"><div class="rk">${resView === "lb" ? i + 1 : ""}</div>
+      <div class="grow"><b>${esc(r.name || "—")} <span class="mu">${esc(r.studentId || "")}</span></b><span class="mu">${num(r.correct)}/${num(r.totalQuestions)} · ${pctOf(r).toFixed(1)}% · ${esc(r.timeTaken || fmtT(r.elapsedMs))} · ${fmtD(r.timestamp)}</span></div>
+      <button class="sm dng" data-act="delres" data-id="${esc(r.id)}">Delete</button></div>`).join("") : `<p class="mu">Kuch nahi mila.</p>`}
+  </div>`;
+}
+
+function vReports() {
+  if (!P.length) return `<div class="card mu">Koi galat-sawal report nahi aayi.</div>`;
+  const g = {};
+  P.forEach(r => (g[r.qNo] = g[r.qNo] || {n: r.qNo, q: r.question, who: [], ids: []}, g[r.qNo].who.push(r.student || "anonymous"), g[r.qNo].ids.push(r.id)));
+  return Object.values(g).sort((a, b) => b.ids.length - a.ids.length).map(x => `<div class="card">
+    <b>Q${esc(x.n)} · ${x.ids.length} report</b>
+    <p style="margin:6px 0">${esc(x.q)}</p>
+    <div class="mu">${esc([...new Set(x.who)].join(", "))}</div>
+    <p><button class="sm dng" data-act="delq" data-q="${esc(x.n)}">Theek ho gaya — hata do</button></p></div>`).join("");
+}
+
+// ---------- students ----------
+async function loadStudents() {
+  try { const sn = await getDocs(collection(db, "students")); S = []; sn.forEach(d => S.push({id: d.id, ...d.data()})); S.sort((x, y) => x.id.localeCompare(y.id)); }
+  catch (e) { $("loadErr").textContent = "Students nahi aaye: " + e.code; }
+  if (tab === "stu") draw();
+}
+const genPw = () => { const c = "abcdefghjkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint8Array(6)); return Array.from(r, x => c[x % c.length]).join(""); };
+function vStudents() {
+  return `<div class="card"><b>Naye students jodo</b>
+    <p class="mu">Ek line mein ek naam. ID (stu001…) aur password apne-aap ban jayenge.</p>
+    <textarea id="stuNames" rows="4" placeholder="Rahul Kumar&#10;Priya Singh"></textarea>
+    <p><button class="pri" data-act="stuadd" style="width:100%">ID banao</button></p>
+    ${creds.length ? `<div class="err" style="color:var(--tx)"><b>Ye list abhi save kar lo — password dobara nahi dikhega.</b></div>
+      ${creds.map(c => `<div class="item"><div class="grow"><b>${esc(c.name)}</b><span class="mu">ID: ${esc(c.id)} · Password: ${esc(c.pw)}</span></div></div>`).join("")}
+      <p><button class="sm" data-act="credcsv">CSV download</button></p>` : ""}</div>
+  <div class="card"><b>${S.length} students</b>
+    ${S.map(x => `<div class="item"><div class="grow"><b>${esc(x.name)}</b><span class="mu">${esc(x.id)} · ${stText(x)}</span></div>
+      <div class="row" style="flex:none"><button class="sm" data-act="srep" data-id="${esc(x.id)}">Report</button><button class="sm" data-act="msgto" data-id="${esc(x.id)}">Msg</button>
+      <button class="sm ${isBanned(x) ? "" : "dng"}" data-act="stutog" data-id="${esc(x.id)}" data-on="${isBanned(x) ? 1 : 0}">${isBanned(x) ? "Chalu karo" : "Band karo"}</button></div></div>`).join("") || `<p class="mu">Abhi koi student nahi.</p>`}</div>`;
+}
+
+// ---------- ban / report / messages ----------
+const isBanned = x => x.active === false || num(x.until) > Date.now();
+const stText = x => x.active === false ? "band (hamesha)" + (x.reason ? " — " + esc(x.reason) : "") : num(x.until) > Date.now() ? "band — " + fmtD(x.until) + " tak" + (x.reason ? " — " + esc(x.reason) : "") : "chalu";
+const nameOf = id => (S.find(x => x.id === id) || {}).name || id;
+function topWrong() {
+  const c = {}; R.forEach(r => (r.wrongQ || []).forEach(t => c[t] = (c[t] || 0) + 1));
+  const top = Object.entries(c).sort((x, y) => y[1] - x[1]).slice(0, 10);
+  return top.length ? `<div class="card"><b>Sabse zyada galat hue sawal</b><p class="mu">Sirf naye quiz ke results se.</p>${top.map(t => `<div class="item"><div class="grow">${esc(t[0])}</div><b>${t[1]}</b></div>`).join("")}</div>` : "";
+}
+async function loadSR() {
+  SR.rows = [];
+  try { for (const s of slugs) { const sn = await getDocs(query(collection(db, s + "_mock"), where("studentId", "==", SR.id))); sn.forEach(d => SR.rows.push({id: d.id, slug: s, ...d.data()})); } }
+  catch (e) { $("loadErr").textContent = "Report nahi aayi: " + e.code; }
+  draw();
+}
+function vSR() {
+  const from = Date.now() - SR.days * 864e5, per = SR.rows.filter(r => num(r.timestamp) >= from);
+  const by = {}; slugs.forEach(s => by[s] = []); per.forEach(r => by[r.slug].push(r));
+  const done = slugs.filter(s => by[s].length), not = slugs.filter(s => !by[s].length);
+  const avg = per.length ? per.reduce((t, r) => t + pctOf(r), 0) / per.length : 0;
+  return `<div class="card"><div class="row"><b>${esc(nameOf(SR.id))} <span class="mu">${esc(SR.id)}</span></b><button class="sm" data-act="srback">← Wapas</button></div>
+    <div class="row" style="margin-top:8px"><button class="sm ${SR.days === 7 ? "pri" : ""}" data-act="srdays" data-d="7">Is hafte (7 din)</button><button class="sm ${SR.days === 30 ? "pri" : ""}" data-act="srdays" data-d="30">Is mahine (30 din)</button></div></div>
+  <div class="stats"><div class="stat"><b>${done.length}/${slugs.length}</b><span>Quiz diye</span></div><div class="stat"><b>${per.length}</b><span>Total attempts</span></div>
+    <div class="stat"><b>${avg.toFixed(1)}%</b><span>Average score</span></div><div class="stat"><b>${not.length}</b><span>Quiz nahi diye</span></div></div>
+  ${done.map(s => `<div class="card"><b>${esc(s)}</b>${by[s].sort((x, y) => num(y.timestamp) - num(x.timestamp)).map(r => `<div class="item"><div class="grow">${fmtD(r.timestamp)} · ${num(r.correct)}/${num(r.totalQuestions)} sahi · ${pctOf(r).toFixed(1)}%
+      ${(r.wrongQ || []).length ? `<details><summary>${r.wrongQ.length} galat sawal</summary>${r.wrongQ.map(t => `<div class="mu">• ${esc(t)}</div>`).join("")}</details>` : ""}</div></div>`).join("")}</div>`).join("")}
+  ${not.length ? `<div class="card"><b>Nahi diye:</b><p class="mu">${esc(not.join(", "))}</p></div>` : ""}
+  ${slugs.length ? "" : `<div class="card mu">Pehle upar quiz slug jodo.</div>`}`;
+}
+async function loadMessages() {
+  try { const sn = await getDocs(query(collection(db, "messages"), orderBy("ts", "desc"), limit(300))); M = []; sn.forEach(d => M.push({id: d.id, ...d.data()})); }
+  catch (e) { $("loadErr").textContent = "Messages nahi aaye: " + e.code; }
+  if (tab === "msg") draw();
+}
+const sendMsg = (to, text) => setDoc(doc(db, "messages", "m" + Date.now()), {studentId: to, name: "Admin", from: "admin", text, ts: Date.now()});
+function vMsgs() {
+  const g = {}; M.forEach(m => (g[m.studentId] = g[m.studentId] || []).push(m));
+  const keys = Object.keys(g).filter(k => k !== "all").sort((x, y) => g[y][0].ts - g[x][0].ts);
+  return `<div class="card"><b>Sabko message</b><p><textarea id="bcText" rows="2" placeholder="Saare students ke liye…"></textarea></p>
+    <button class="pri" data-act="bcast" style="width:100%">Sabko bhejo</button>${g.all ? `<p class="mu">Pichhla: ${esc(g.all[0].text)}</p>` : ""}</div>` +
+    (keys.map(k => `<div class="card"><b>${esc(nameOf(k))} <span class="mu">${esc(k)}</span></b>${g[k].slice(0, 4).reverse().map(m => `<div class="item"><div class="grow"><span class="mu">${m.from === "admin" ? "Aap" : "Student"} · ${fmtD(m.ts)}</span><div>${esc(m.text)}</div></div></div>`).join("")}
+      <p><button class="sm" data-act="reply" data-id="${esc(k)}">Jawab do</button></p></div>`).join("") || `<div class="card mu">Abhi koi message nahi.</div>`);
+}
+
+// ---------- actions ----------
+async function delIds(col, ids) {
+  for (let i = 0; i < ids.length; i += 400) {
+    const b = writeBatch(db); ids.slice(i, i + 400).forEach(id => b.delete(doc(db, col, id))); await b.commit();
+  }
+}
+$("view").onclick = async e => {
+  const a = e.target.dataset.act; if (!a) return;
+  try {
+    if (a === "vlb" || a === "vnew") { resView = a === "vlb" ? "lb" : "new"; draw(); }
+    else if (a === "delres") { if (confirm("Ye result delete karun?")) { await deleteDoc(doc(db, slug + "_mock", e.target.dataset.id)); load(); } }
+    else if (a === "delq") { if (confirm("Is sawal ki saari reports delete karun?")) { await delIds(slug + "_reports", P.filter(r => String(r.qNo) === e.target.dataset.q).map(r => r.id)); load(); } }
+    else if (a === "clear") {
+      if (prompt("Saare results delete honge. Confirm karne ke liye slug likho: " + slug) === slug) { await delIds(slug + "_mock", R.map(r => r.id)); load(); }
+    }
+    else if (a === "stuadd") {
+      const names = $("stuNames").value.split("\n").map(x => x.trim()).filter(Boolean); if (!names.length) return;
+      let mx = 0; S.forEach(x => { const m = /^stu(\d+)$/.exec(x.id); if (m) mx = Math.max(mx, +m[1]); });
+      creds = [];
+      for (const name of names) {
+        const id = "stu" + String(++mx).padStart(3, "0"), pw = genPw();
+        try { await createUserWithEmailAndPassword(auth2, id + DOM, pw); await signOut(auth2); await setDoc(doc(db, "students", id), {name, active: true, createdAt: Date.now()}); creds.push({id, name, pw}); }
+        catch (err) { creds.push({id, name, pw: "❌ " + err.code}); }
+      }
+      await loadStudents(); draw();
+    }
+    else if (a === "stutog") {
+      const id = e.target.dataset.id;
+      if (e.target.dataset.on === "1") await updateDoc(doc(db, "students", id), {active: true, until: 0, reason: ""});
+      else {
+        const d = prompt("Kitne din ke liye band karun? (0 = hamesha)"); if (d === null) return;
+        const days = Math.max(0, Math.floor(Number(d)) || 0), why = prompt("Wajah (optional)") || "";
+        await updateDoc(doc(db, "students", id), {active: days > 0, until: days > 0 ? Date.now() + days * 864e5 : 0, reason: why});
+      }
+      loadStudents();
+    }
+    else if (a === "srep") { SR = {id: e.target.dataset.id, days: 7, rows: []}; tab = "sr"; document.querySelectorAll(".tabs button").forEach(b => b.classList.remove("on")); draw(); loadSR(); }
+    else if (a === "srdays") { SR.days = +e.target.dataset.d; draw(); }
+    else if (a === "srback") { tab = "stu"; document.querySelector('[data-tab="stu"]').classList.add("on"); draw(); }
+    else if (a === "msgto" || a === "reply") { const t = prompt("Message likho"); if (t && t.trim()) { await sendMsg(e.target.dataset.id, t.trim()); loadMessages(); } }
+    else if (a === "bcast") { const t = $("bcText").value.trim(); if (t) { await sendMsg("all", t); loadMessages(); } }
+    else if (a === "credcsv") {
+      const u = URL.createObjectURL(new Blob(["\ufeff" + "name,id,password\n" + creds.map(c => [c.name, c.id, c.pw].map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\n")], {type: "text/csv"}));
+      const l = document.createElement("a"); l.href = u; l.download = "students_login.csv"; l.click(); URL.revokeObjectURL(u);
+    }
+    else if (a === "csv") {
+      const c = s => '"' + String(s == null ? "" : s).replace(/"/g, '""') + '"';
+      const lines = [["name", "correct", "wrong", "skip", "total", "pct", "time", "date"].join(",")].concat(R.map(r =>
+        [r.name, r.correct, r.wrong, r.skip, r.totalQuestions, pctOf(r).toFixed(1), r.timeTaken, new Date(num(r.timestamp)).toISOString()].map(c).join(",")));
+      const u = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\n")], {type: "text/csv"}));
+      const l = document.createElement("a"); l.href = u; l.download = slug + "_results.csv"; l.click(); URL.revokeObjectURL(u);
+    }
+  } catch (err) { $("loadErr").textContent = "Nahi hua: " + err.code; }
+};
+$("view").oninput = e => { if (e.target.id === "srch") { q = e.target.value; const p = e.target.selectionStart; draw(); const s = $("srch"); s.focus(); s.setSelectionRange(p, p); } };
+</script>
+</body>
+</html>
